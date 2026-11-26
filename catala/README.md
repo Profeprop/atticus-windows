@@ -72,6 +72,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actua
 | `.github/workflows/sync-upstream.yml` | la sincronització diària amb l'Atticus original |
 | `win/Atticus/Veu.cs` | tot el codi de veu en C# |
 | `win/Atticus/Escala.cs` | l'escala real de la finestra de resposta (vegeu la llista de dalt) |
+| `win/Atticus/Capsa.cs` | què mostra la finestra de resposta (`showTranscript`) |
 | `win/Atticus/Directory.Build.targets` | copia `veu.py` al costat d'`Atticus.exe` sense tocar `Atticus.csproj` |
 
 Als fitxers d'Atticus només hi ha uns quants ganxos, tots amb el comentari `atticus-catala`:
@@ -79,7 +80,7 @@ Als fitxers d'Atticus només hi ha uns quants ganxos, tots amb el comentari `att
 | Fitxer | Ganxos |
 |---|---|
 | `Program.cs` | 6 línies: `Voice.Say`/`Shush`, `Veu.Warm`, `--transcriu`, `--diu`, autotest |
-| `Overlay.cs` | 5 línies: `Veu.Unmark` i l'escala de la pàgina (`Escala`) |
+| `Overlay.cs` | 5 línies: `Veu.Unmark`, l'escala de la pàgina (`Escala`) i `Capsa` |
 | `Prefs.cs` | 1 línia: paràmetres nous |
 | `Speech.cs` | l'idioma de Whisper i el filtre d'al·lucinacions |
 | `atticus.py` | `language_rule`, `unmark`, i els fracassos i deíctics en català |
@@ -108,12 +109,13 @@ Totes les claus són a `%APPDATA%\Atticus\settings.json`. Després de canviar-le
 |---|---|---|
 | `voiceEngine` | `phoonnx` · `piper` · `windows` | quina veu llegeix les respostes |
 | `phoonnxVoice` | `bsc/ca-mar` | la veu de phoonnx. Altres veus de StyleTTS2 del BSC: `bsc/ca-ona`, `ca-pau`, `ca-eli`, `ca-jan`, `ca-eva`, `ca-pol`, `ca-bet`, `ca-pep`, `ca-teo`, `ca-uri` |
-| `phoonnxSpeed` | `1.0` | velocitat (0,5–2) |
+| `phoonnxSpeed` | `1.08` | velocitat de la parla (0,5–2; 1,08 = un 8 % més ràpida) |
 | `phoonnxDevice` | `auto` · `cpu` | `auto`: la GPU per DirectML si n'hi ha |
 | `piperVoice` | `ca_ES-upc_ona-medium` | la veu de reserva |
 | `speechLanguage` | `ca` | l'idioma de Whisper i de les respostes |
 | `speechModel` | `small-q8_0` | el model de Whisper |
 | `autoUpdate` | `true` | actualitzar-se sol des del fork (`origin/catala`); l'instal·lador l'activa si el clon segueix el fork |
+| `showTranscript` | `false` | `true` mostra a la finestra el que ha entès Whisper; `false` només els passos i la resposta (Claude ja reinterpreta bé el que diu Whisper) |
 
 ## La veu: què s'ha après i com està resolt
 

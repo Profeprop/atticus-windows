@@ -40,7 +40,7 @@ static class Prefs
         ["speak"] = false, ["autoCopy"] = false, ["hideWhenSharing"] = true, ["menuIcon"] = true, ["autoUpdate"] = true,
         ["learn"] = true, ["safe"] = true, ["pointer"] = false, ["learnMe"] = true, ["stats"] = true, ["tips"] = true, ["askMe"] = true, ["escalate"] = true, ["escalateAuto"] = false, ["improve"] = false, ["improveAsked"] = false, ["input"] = "voice", ["talkMode"] = "hold",
         ["boxW"] = 460, ["boxH"] = 360, ["speechModel"] = "base.en", ["onboarded"] = false,
-        ["speechLanguage"] = "", ["voiceEngine"] = "windows", ["piperVoice"] = "", ["piperSpeed"] = 1.0, ["phoonnxVoice"] = "", ["phoonnxSpeed"] = 1.0, ["phoonnxDevice"] = "auto",   // atticus-catala
+        ["speechLanguage"] = "", ["voiceEngine"] = "windows", ["piperVoice"] = "", ["piperSpeed"] = 1.0, ["phoonnxVoice"] = "", ["phoonnxSpeed"] = 1.0, ["phoonnxDevice"] = "auto", ["showTranscript"] = true,   // atticus-catala
     };
     public static Dictionary<string, object> D = Load();
 
