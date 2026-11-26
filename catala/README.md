@@ -1,0 +1,118 @@
+# Atticus en català
+
+Aquest fork d'[Atticus per a Windows](https://github.com/FindlayHi/atticus-windows) porta, a la branca **`catala`**:
+
+- **Whisper en català**: l'idioma fixat (`speechLanguage`) i el model més precís que el processador transcriu en temps real. També filtra les al·lucinacions de silenci típiques en català («Subtítols realitzats per la comunitat d'Amara.org», «Gràcies.»).
+- **Respostes en català**: Claude respon i escriu les notes en l'idioma de la parla.
+- **Veu catalana local**: per defecte **Mar** (StyleTTS2 del BSC, servida per [phoonnx](https://pypi.org/project/phoonnx/)), amb la GPU si n'hi ha. Els noms anglesos («Google Chrome», «Spotify») els diu en anglès amb la mateixa veu.
+- **Veus de reserva**: Piper («Ona») i, si tampoc funciona, la de Windows.
+- **Dreceres apreses en català**: les ordres que depenen del moment («tanca això») no es desen com a drecera, i les respostes que diuen «no he pogut…» es reconeixen com a fracassos.
+
+## Instal·lar
+
+En aquest PC, o per tornar-ho a posar a punt (es pot executar tantes vegades com calgui):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\instala.ps1"
+```
+
+En un PC nou (instal·la també Git, Python, .NET i Atticus si no hi són):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/<usuari>/atticus-windows/catala/catala/instala.ps1))) -Repo https://github.com/<usuari>/atticus-windows
+```
+
+L'instal·lador:
+
+1. Deixa el clon (`%USERPROFILE%\.atticus`) a la branca `catala` del fork, amb dos remots: `origin` (el fork) i `upstream` (l'Atticus original).
+2. Compila Atticus.
+3. Crea l'entorn de la veu i baixa el model (uns 600 MB). Fa la còpia del model per a DirectML i prova la veu dins d'Atticus.
+4. Instal·la Piper amb la veu Ona, de reserva.
+5. Tria el model de Whisper amb una prova de velocitat, i esborra els que no ha triat.
+6. Configura Atticus.
+
+Opcions: `-Veu bsc/ca-pau`, `-Model small-q8_0`, `-TriaModel`, `-MaxSeconds 1.5`, `-ConservaModels`, `-Repo <url>`.
+
+## Actualitzar
+
+Les actualitzacions automàtiques d'Atticus queden desactivades. L'actualitzador d'Atticus faria `git pull` de la branca `catala` del fork, però no posaria al dia l'entorn de la veu. Per actualitzar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1" -NomesMira   # què hi ha de nou
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1" -Puja       # fusiona, instal·la i puja al fork
+```
+
+`actualitza.ps1` fa quatre coses:
+
+1. Agafa el que hi hagi de nou al fork.
+2. Fusiona `upstream/main` (l'Atticus original) amb la branca `catala`.
+3. Torna a executar l'instal·lador.
+4. Amb `-Puja`, fa `git push`.
+
+**Per què la fusió sol anar sola:** el codi nou és en fitxers que l'Atticus original no té:
+
+| Fitxer | Què hi ha |
+|---|---|
+| `catala/` | instal·lador, actualitzador, `veu.py`, requisits i aquest document |
+| `win/Atticus/Veu.cs` | tot el codi de veu en C# |
+| `win/Atticus/Directory.Build.targets` | copia `veu.py` al costat d'`Atticus.exe` sense tocar `Atticus.csproj` |
+
+Als fitxers d'Atticus només hi ha uns quants ganxos, tots amb el comentari `atticus-catala`:
+
+| Fitxer | Ganxos |
+|---|---|
+| `Program.cs` | 6 línies: `Voice.Say`/`Shush`, `Veu.Warm`, `--transcriu`, `--diu`, autotest |
+| `Overlay.cs` | 2 línies: `Veu.Unmark` |
+| `Prefs.cs` | 1 línia: paràmetres nous |
+| `Speech.cs` | l'idioma de Whisper i el filtre d'al·lucinacions |
+| `atticus.py` | `language_rule`, `unmark`, i els fracassos i deíctics en català |
+
+**Si hi ha conflictes:** `actualitza.ps1` no toca res i diu quins fitxers són. Llavors cal fer `git merge upstream/main` a mà, resoldre-hi els conflictes mantenint les dues bandes (les línies `atticus-catala` són les nostres), fer `git commit` i tornar a executar l'script. També ho pot fer Claude Code.
+
+## Configuració
+
+Totes les claus són a `%APPDATA%\Atticus\settings.json`. Després de canviar-les, cal tancar i tornar a obrir Atticus.
+
+| Clau | Valor | Què fa |
+|---|---|---|
+| `voiceEngine` | `phoonnx` · `piper` · `windows` | quina veu llegeix les respostes |
+| `phoonnxVoice` | `bsc/ca-mar` | la veu de phoonnx. Altres veus de StyleTTS2 del BSC: `bsc/ca-ona`, `ca-pau`, `ca-eli`, `ca-jan`, `ca-eva`, `ca-pol`, `ca-bet`, `ca-pep`, `ca-teo`, `ca-uri` |
+| `phoonnxSpeed` | `1.0` | velocitat (0,5–2) |
+| `phoonnxDevice` | `auto` · `cpu` | `auto`: la GPU per DirectML si n'hi ha |
+| `piperVoice` | `ca_ES-upc_ona-medium` | la veu de reserva |
+| `speechLanguage` | `ca` | l'idioma de Whisper i de les respostes |
+| `speechModel` | `small-q8_0` | el model de Whisper |
+
+## La veu: què s'ha après i com està resolt
+
+Tot això és a `catala/veu.py`, un procés de Python que Atticus engega en obrir-se i que es queda carregat. Rep les respostes i envia l'àudio frase a frase.
+
+- **GPU per DirectML.** DirectML no executa les `ConvTranspose` 1D del model, que són agrupades i tenen el pes calculat dins del graf: fallen amb «The parameter is incorrect», tant a la NVIDIA com a la Intel. `veu.py` fa una còpia equivalent del model, on cada una es reescriu com a zeros intercalats i una `Conv` amb el nucli girat. En CPU, la còpia dona el mateix àudio que l'original. Amb DirectML, l'espectre difereix ~1,5 dB, que no se sent. Es tria la GPU amb més memòria pròpia; si falla, es fa servir la CPU amb el model original.
+- **Velocitat.** A la RTX 4060 Ti, la primera frase d'una resposta comença a sonar en ~0,75 s; a la CPU (i7-12700), en ~1 s. Una frase curta, en 0,1–0,3 s. La càrrega triga ~7 s amb la GPU i ~2 s amb la CPU, només en obrir Atticus.
+- **Finals tallats.** phoonnx treia **tota** la puntuació d'aquesta veu (`keep_punctuation` és fals a la seva configuració), tot i que el model la té al vocabulari. Sense el «.» o el «?» final, el model talla l'últim so. Per això `veu.py` activa la puntuació.
+- **Clic final.** Amb la puntuació, el model acaba en silenci però deixa un pols de ~5 ms a l'última mostra (el conegut de StyleTTS2). `declick()` el treu de cada frase.
+- **Noms anglesos.** `atticus.py` demana a Claude que els marqui ⟨així⟩, i la pantalla no mostra les marques. `veu.py` fonetitza la frase sencera amb un comodí («Tumbalala») al lloc de cada nom. Després canvia el comodí pels fonemes de l'anglès britànic d'eSpeak, passats als sons que la veu coneix (`ɹ→ɾ`, `ɪ→i`, `ʊ→u`, `æ→ɛ`, `əʊ→ɔw`…). Així hi ha una sola veu i una sola crida per frase. Amb dues veus enganxades, els trossos catalans sense puntuació quedaven tallats; i amb els fonemes anglesos tal qual, la veu no els sap dir.
+- **EcoQoS.** Sense finestra, Windows tracta el procés com a feina de fons i el porta als nuclis d'eficiència, i va fins a 9 vegades més lent. `full_speed()` ho evita.
+- **Piper.** Les veus de Piper es baixen de la revisió `v1.0.0`. A `main`, algunes (també l'Ona) estan reentrenades amb Piper 1.5, i el `piper.exe` de 2023 (l'últim per a Windows) hi falla amb l'error `"aɪ" is not a single codepoint`.
+- **Instal·lació de Python.** Si no hi ha el llançador `py`, `build.ps1` pot agafar un Python de MSYS2, com el que porta Inkscape, que fa entorns sense `Scripts\` ni pip. L'instal·lador instal·la llavors Python 3.12 oficial.
+
+## Diagnòstic
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Atticus\Atticus.exe" --diu "Hola, he obert ⟨Google Chrome⟩."   # pel mateix camí que una resposta
+& "$env:LOCALAPPDATA\Programs\Atticus\Atticus.exe" --transcriu prova.wav small-q8_0         # Whisper amb un WAV qualsevol
+& "$env:LOCALAPPDATA\Atticus\veu\venv\Scripts\python.exe" "$env:USERPROFILE\.atticus\catala\veu.py" --diu "Text" sortida.wav
+```
+
+Els errors de la veu queden a `%APPDATA%\Atticus\app.err` (les línies que comencen per `veu:`).
+
+## On és cada cosa
+
+| Carpeta | Què hi ha |
+|---|---|
+| `%USERPROFILE%\.atticus` | el clon (branca `catala`) |
+| `%LOCALAPPDATA%\Programs\Atticus` | Atticus compilat, amb `veu.py` |
+| `%LOCALAPPDATA%\Atticus\veu` | l'entorn de Python de la veu (`venv`), els models (`hf`) i la còpia per a DirectML (`models-dml`) |
+| `%LOCALAPPDATA%\Atticus\piper` | Piper i la veu Ona |
+| `%LOCALAPPDATA%\Atticus\models` | el model de Whisper |
+| `%APPDATA%\Atticus\settings.json` | la configuració |
