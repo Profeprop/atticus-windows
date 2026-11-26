@@ -2,11 +2,12 @@
 #   · Whisper amb l'idioma fixat en català i el model més precís que el teu processador transcriu en temps real
 #   · Respostes en català, en veu alta amb una veu de phoonnx (per defecte «Mar», StyleTTS2 del BSC; GPU si n'hi ha),
 #     amb els noms anglesos dits en anglès; Piper («Ona») de reserva
-#   · Actualitzacions automàtiques desactivades: s'actualitza amb catala\actualitza.ps1
+#   · Actualitzacions automàtiques des del fork (branca catala), que GitHub sincronitza cada dia amb l'Atticus original
+#     (.github/workflows/sync-upstream.yml); sense fork, desactivades
 # Es pot tornar a executar tantes vegades com calgui: només fa el que falta. Vegeu catala\README.md.
 #
 # Ús, des del clon:   powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\instala.ps1"
-# En un PC nou:       & ([scriptblock]::Create((irm https://raw.githubusercontent.com/<usuari>/atticus-windows/catala/catala/instala.ps1))) -Repo https://github.com/<usuari>/atticus-windows
+# En un PC nou:       & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Profeprop/atticus-windows/catala/catala/instala.ps1))) -Repo https://github.com/Profeprop/atticus-windows
 #   -Repo <url>            el fork (per defecte, l'«origin» del clon si ja n'és un)
 #   -Veu bsc/ca-mar        la veu de phoonnx (bsc/ca-ona, bsc/ca-pau, … : vegeu el README)
 #   -Model small-q8_0      el model de Whisper, sense prova de velocitat
@@ -129,6 +130,8 @@ try {
     Note "Branca $Branch local$(if ($hasOrigin) { ' (encara no és al fork)' } else { ' (sense fork configurat)' })."
   }
   if ($hasOrigin -and $remoteBranch) { Native { git branch -q --set-upstream-to "origin/$Branch" } | Out-Null }
+  # L'actualitzador d'Atticus fa git pull --ff-only de la branca que segueix el clon: amb el fork, origin/catala
+  $tracksFork = ((Native { git rev-parse --abbrev-ref '@{u}' }) -join '') -eq "origin/$Branch"
   if (-not (Test-Path "$src\catala\veu.py")) { throw "Aquesta branca no porta catala\veu.py: no és la branca catala del fork." }
 } finally { Pop-Location }
 
@@ -289,10 +292,11 @@ if (-not $ConservaModels) {
 # ---------------------------------------------------------------------------------------------------------------
 Step '7/7  Configuració'
 $engine = if ($veuOk) { 'phoonnx' } elseif ($piperOk) { 'piper' } else { 'windows' }
-Set-Prefs @{ speechModel = $chosen; speechLanguage = 'ca'; autoUpdate = $false; speak = $true; voiceEngine = $engine
+Set-Prefs @{ speechModel = $chosen; speechLanguage = 'ca'; autoUpdate = [bool]$tracksFork; speak = $true; voiceEngine = $engine
              phoonnxVoice = $Veu; piperVoice = $(if ($piperOk) { $PiperVoice } else { '' }); piperVoiceEnglish = $null }
 Note "Whisper: $chosen   ·   idioma: català   ·   veu: $(if ($veuOk) { "$Veu (phoonnx)" } else { $engine })$(if ($veuOk -and $piperOk) { ', Piper de reserva' })"
-Note 'Actualitzacions automàtiques: no (fes servir catala\actualitza.ps1).'
+if ($tracksFork) { Note "Actualitzacions automàtiques: sí, des del fork (origin/$Branch)." }
+else { Note 'Actualitzacions automàtiques: no, perquè no hi ha fork (fes servir catala\actualitza.ps1).' }
 Note "Configuració: $prefs"
 
 Start-Process $exe

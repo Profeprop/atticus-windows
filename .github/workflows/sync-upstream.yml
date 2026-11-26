@@ -1,0 +1,178 @@
+# atticus-catala: porta cada dia l'Atticus original (FindlayHi/atticus-windows, main) a la branca catala.
+# Fusiona amb merge (mai rebase: els PC s'actualitzen fent fast-forward des d'origin/catala), compila i passa les
+# mateixes proves que checks.yml, i només puja si tot ha anat bé. Si no, no puja res i obre una issue (o hi afegeix un
+# comentari si ja n'hi ha una d'oberta) explicant què ha passat.
+# El GITHUB_TOKEN no pot pujar canvis a .github/workflows: si l'Atticus original en canvia algun, cal el secret
+# SYNC_TOKEN (un token amb permís de workflows; vegeu catala/README.md). Si hi és, es fa servir sol.
+name: Sincronitza amb l'Atticus original
+on:
+  schedule:
+    - cron: '23 4 * * *'   # cada dia a les 4:23 UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+env:
+  UPSTREAM: https://github.com/FindlayHi/atticus-windows.git
+  BRANCH: catala
+jobs:
+  sync:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - name: Porta l'Atticus original
+        id: up
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream $env:UPSTREAM
+          git fetch --no-tags upstream main
+          if ($LASTEXITCODE) { "No he pogut baixar l'Atticus original (``git fetch upstream main``)." | Set-Content "$env:RUNNER_TEMP/motiu.md"; exit 1 }
+          $new = [int](git rev-list --count HEAD..upstream/main)
+          "new=$new" >> $env:GITHUB_OUTPUT
+          if (-not $new) { "L'Atticus original no té res de nou." >> $env:GITHUB_STEP_SUMMARY; exit 0 }
+          $commits = git log --no-merges -n 30 --format='- `%h` %s' HEAD..upstream/main
+          (@("**$new commits nous de l'Atticus original** (els 30 últims):", '') + $commits) -join "`n" | Set-Content "$env:RUNNER_TEMP/novetats.md"
+          # els fitxers de workflows que canvia l'Atticus original des de l'última fusió (el GITHUB_TOKEN no els pot pujar)
+          $wf = git diff --name-only (git merge-base HEAD upstream/main) upstream/main -- .github/workflows
+          if ($wf) { $wf -join "`n" | Set-Content "$env:RUNNER_TEMP/workflows.txt"; "workflows=true" >> $env:GITHUB_OUTPUT }
+
+      - name: Fusiona amb catala (merge)
+        if: steps.up.outputs.new != '0'
+        run: |
+          git merge --no-edit -m "atticus-catala: fusió automàtica de l'Atticus original" upstream/main
+          if ($LASTEXITCODE) {
+            $files = git diff --name-only --diff-filter=U
+            git merge --abort
+            @(
+              "**La fusió té conflictes** en aquests fitxers, i no he pujat res:", ''
+              ($files | ForEach-Object { "- ``$_``" })
+              '', "Els canvis catalans d'aquests fitxers porten el comentari ``atticus-catala``. Per resoldre-ho al PC:", ''
+              '```powershell'
+              'cd $env:USERPROFILE\.atticus'
+              'git pull'
+              'git fetch upstream'
+              'git merge upstream/main     # resol els conflictes mantenint les dues bandes'
+              'git commit'
+              'powershell -ExecutionPolicy Bypass -File catala\instala.ps1'
+              'git push'
+              '```'
+              '', "També ho pot fer Claude Code. Després, aquesta issue es pot tancar."
+            ) -join "`n" | Set-Content "$env:RUNNER_TEMP/motiu.md"
+            exit 1
+          }
+
+      - uses: actions/setup-python@v5
+        if: steps.up.outputs.new != '0'
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        if: steps.up.outputs.new != '0'
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Proves de Python (com checks.yml)
+        if: steps.up.outputs.new != '0'
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          function Fail($what, $log) {
+            @("**$what** després de fusionar, i no he pujat res. Les últimes línies:", '', '```', (Get-Content $log -Tail 40), '```') -join "`n" | Set-Content "$env:RUNNER_TEMP/motiu.md"
+            exit 1
+          }
+          python -m pip install -r requirements.txt *> "$env:RUNNER_TEMP/pip.log"
+          if ($LASTEXITCODE) { Fail "Les dependències de Python no s'instal·len" "$env:RUNNER_TEMP/pip.log" }
+          python -m unittest discover -s tests -v *> "$env:RUNNER_TEMP/tests.log"
+          if ($LASTEXITCODE) { Fail 'Les proves de Python fallen' "$env:RUNNER_TEMP/tests.log" }
+          python atticus.py --selftest *> "$env:RUNNER_TEMP/selftest-py.log"
+          if ($LASTEXITCODE) { Fail "L'autotest d'atticus.py falla" "$env:RUNNER_TEMP/selftest-py.log" }
+
+      - name: Compila Atticus i passa l'autotest
+        if: steps.up.outputs.new != '0'
+        run: |
+          function Fail($what, $log) {
+            @("**$what** després de fusionar, i no he pujat res. Les últimes línies:", '', '```', (Get-Content $log -Tail 40), '```') -join "`n" | Set-Content "$env:RUNNER_TEMP/motiu.md"
+            exit 1
+          }
+          dotnet build win/Atticus -c Release -o out *> "$env:RUNNER_TEMP/build.log"
+          if ($LASTEXITCODE) { Fail 'Atticus no compila' "$env:RUNNER_TEMP/build.log" }
+          # Atticus.exe és una aplicació de finestra: Start-Process -Wait per esperar-la i tenir-ne la sortida
+          $p = Start-Process out/Atticus.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow `
+                 -RedirectStandardOutput "$env:RUNNER_TEMP/selftest.log" -RedirectStandardError "$env:RUNNER_TEMP/selftest-err.log"
+          Get-Content "$env:RUNNER_TEMP/selftest-err.log" | Add-Content "$env:RUNNER_TEMP/selftest.log"
+          if ($p.ExitCode -or -not ((Get-Content "$env:RUNNER_TEMP/selftest.log" -Raw) -match 'native selftest ok')) { Fail "L'autotest d'Atticus.exe falla" "$env:RUNNER_TEMP/selftest.log" }
+
+      - name: Sintaxi dels instal·ladors
+        if: steps.up.outputs.new != '0'
+        run: |
+          foreach ($f in 'build.ps1', 'install.ps1', 'catala/instala.ps1', 'catala/actualitza.ps1') {
+            $e = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$e)
+            if ($e) { (@("**$f té errors de sintaxi** després de fusionar, i no he pujat res:", '', '```') + ($e | ForEach-Object { "$_" }) + '```') -join "`n" | Set-Content "$env:RUNNER_TEMP/motiu.md"; exit 1 }
+          }
+
+      - name: Puja a catala
+        if: steps.up.outputs.new != '0'
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          WORKFLOWS: ${{ steps.up.outputs.workflows }}
+        run: |
+          if ($env:WORKFLOWS -eq 'true') {
+            $files = (Get-Content "$env:RUNNER_TEMP/workflows.txt" | ForEach-Object { "- ``$_``" }) -join "`n"
+            if (-not $env:SYNC_TOKEN) {
+              @"
+          **L'Atticus original ha canviat fitxers de ``.github/workflows``**, i el ``GITHUB_TOKEN`` d'Actions no pot pujar-los
+          (GitHub no ho permet sense el permís *workflows*). La fusió i les proves han anat bé, però no he pujat res.
+
+          $files
+
+          Per arreglar-ho un cop per sempre, crea un token amb permís de workflows i desa'l com a secret ``SYNC_TOKEN``:
+
+          1. GitHub → la teva foto → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+          2. **Repository access**: *Only select repositories* → ``$env:GITHUB_REPOSITORY``.
+          3. **Permissions** → *Repository permissions*: **Contents: Read and write** i **Workflows: Read and write**.
+          4. Tria'n la caducitat, genera'l i copia'l.
+          5. Al fork: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**: nom ``SYNC_TOKEN``, valor el token.
+          6. **Actions** → *Sincronitza amb l'Atticus original* → **Run workflow**.
+
+          Quan caduqui, en caldrà un de nou (només si l'Atticus original torna a canviar algun workflow).
+          "@ | Set-Content "$env:RUNNER_TEMP/motiu.md"
+              exit 1
+            }
+            # el checkout deixa una capçalera amb el GITHUB_TOKEN que passaria per davant del token de l'URL
+            git config --local --unset-all 'http.https://github.com/.extraheader'
+            git remote set-url origin "https://x-access-token:$($env:SYNC_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git"
+          }
+          git push origin "HEAD:$env:BRANCH" *> "$env:RUNNER_TEMP/push.log"
+          if ($LASTEXITCODE) {
+            @("**No he pogut pujar la fusió** a ``$env:BRANCH`` (potser hi ha hagut canvis mentrestant; torna a executar el workflow):", '', '```', (Get-Content "$env:RUNNER_TEMP/push.log" -Tail 20), '```') -join "`n" | Set-Content "$env:RUNNER_TEMP/motiu.md"
+            exit 1
+          }
+          (@("Fusionat i pujat a ``$env:BRANCH``.", '') + (Get-Content "$env:RUNNER_TEMP/novetats.md")) -join "`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Obre una issue explicant què ha passat
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $why = if (Test-Path "$env:RUNNER_TEMP/motiu.md") { Get-Content "$env:RUNNER_TEMP/motiu.md" -Raw } else { "Un pas ha fallat de manera inesperada; el registre ho explica." }
+          $news = if (Test-Path "$env:RUNNER_TEMP/novetats.md") { Get-Content "$env:RUNNER_TEMP/novetats.md" -Raw } else { '' }
+          $body = @("La sincronització de **$env:BRANCH** amb l'Atticus original no s'ha pogut completar. La branca $env:BRANCH és com estava: els PC no reben res fins que no es resolgui.", '', $why, '', $news, '', "Registre: $run") -join "`n"
+          $body | Set-Content "$env:RUNNER_TEMP/issue.md"
+          $body >> $env:GITHUB_STEP_SUMMARY
+          $title = "Sincronització amb l'Atticus original: cal intervenció"
+          # una sola issue oberta: si ja n'hi ha una, s'hi afegeix un comentari
+          $open = gh issue list --state open --limit 100 --json number,title | ConvertFrom-Json | Where-Object { $_.title -eq $title } | Select-Object -First 1 -ExpandProperty number
+          if ($open) { gh issue comment $open --body-file "$env:RUNNER_TEMP/issue.md" }
+          else { gh issue create --title $title --body-file "$env:RUNNER_TEMP/issue.md" }

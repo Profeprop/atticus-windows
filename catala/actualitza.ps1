@@ -4,10 +4,14 @@
 #      nous (catala\, win\Atticus\Veu.cs…); als d'Atticus només hi ha ganxos marcats «atticus-catala», i per això la
 #      fusió sol anar sola. Si hi ha conflictes, no toca res i diu quins fitxers són.
 #   3. Torna a executar instala.ps1 (compila, i posa al dia l'entorn de la veu si han canviat els requisits).
-#   4. Amb -Puja, ho puja al fork (git push).
-# Ús:  powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1" [-Puja] [-NomesMira]
+#   4. Si tot ha anat bé, ho puja al fork (git push). Cal: si la fusió es quedés només en aquest PC, quan GitHub fes la
+#      mateixa fusió (sync-upstream.yml) les dues branques divergirien i Atticus ja no es podria actualitzar sol.
+# Normalment no cal: GitHub fusiona cada dia l'Atticus original al fork i Atticus s'actualitza sol. Fes-lo servir quan
+# GitHub obri una issue de conflicte (després de resoldre'l), o per tornar a instal·lar l'entorn de la veu.
+# Ús:  powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1" [-NomesMira] [-SensePujar]
 #   -NomesMira   només diu quants canvis nous hi ha a l'Atticus original, sense fusionar res
-param([switch]$Puja, [switch]$NomesMira, [string]$Branch = 'catala')
+#   -SensePujar  no fa git push
+param([switch]$NomesMira, [switch]$SensePujar, [string]$Branch = 'catala')
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -70,7 +74,7 @@ Write-Host '== Instal·lació' -ForegroundColor Cyan
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $src 'catala\instala.ps1')
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-if ($Puja) {
+if (-not $SensePujar) {
   if (-not $hasOrigin) { Warn 'No hi ha cap fork configurat (origin): no pujo res.'; exit 0 }
   Push-Location $src
   try {

@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\insta
 En un PC nou (instal·la també Git, Python, .NET i Atticus si no hi són):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/<usuari>/atticus-windows/catala/catala/instala.ps1))) -Repo https://github.com/<usuari>/atticus-windows
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Profeprop/atticus-windows/catala/catala/instala.ps1))) -Repo https://github.com/Profeprop/atticus-windows
 ```
 
 L'instal·lador:
@@ -35,11 +35,22 @@ Opcions: `-Veu bsc/ca-pau`, `-Model small-q8_0`, `-TriaModel`, `-MaxSeconds 1.5`
 
 ## Actualitzar
 
-Les actualitzacions automàtiques d'Atticus queden desactivades. L'actualitzador d'Atticus faria `git pull` de la branca `catala` del fork, però no posaria al dia l'entorn de la veu. Per actualitzar:
+Normalment no cal fer res:
+
+1. **GitHub sincronitza el fork cada dia** (`.github/workflows/sync-upstream.yml`, a les 4:23 UTC, o a mà des d'*Actions*). Porta l'Atticus original, el fusiona amb `catala` (amb *merge*, mai *rebase*), compila i passa les mateixes proves que `checks.yml`. Només puja si tot ha anat bé.
+2. **Atticus s'actualitza sol des del fork** (`autoUpdate`). Un minut després d'obrir-se, i cada 6 hores, fa `git pull --ff-only` d'`origin/catala`, compila la versió nova al costat de la que funciona i la posa quan no l'estàs fent servir.
+
+Quan la sincronització no pot acabar, no puja res i obre una issue al fork que explica el motiu. Si la issue ja hi és, hi afegeix un comentari. Els motius possibles són:
+
+- **Un conflicte en fusionar:** la issue diu els fitxers i les ordres per resoldre'l al PC.
+- **Falla la compilació o una prova.**
+- **L'Atticus original ha canviat fitxers de `.github/workflows`:** el `GITHUB_TOKEN` d'Actions no els pot pujar, i cal el secret `SYNC_TOKEN` (vegeu [GitHub](#github)).
+
+Per actualitzar a mà (per exemple, després de resoldre un conflicte, o per tornar a posar al dia l'entorn de la veu):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1" -NomesMira   # què hi ha de nou
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1" -Puja       # fusiona, instal·la i puja al fork
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actualitza.ps1"              # fusiona, instal·la i puja al fork
 ```
 
 `actualitza.ps1` fa quatre coses:
@@ -47,13 +58,16 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actua
 1. Agafa el que hi hagi de nou al fork.
 2. Fusiona `upstream/main` (l'Atticus original) amb la branca `catala`.
 3. Torna a executar l'instal·lador.
-4. Amb `-Puja`, fa `git push`.
+4. Si tot ha anat bé, fa `git push` (`-SensePujar` per no fer-lo). Cal pujar-ho: si la fusió es quedés només al PC, quan GitHub fes la mateixa fusió les dues branques divergirien, i Atticus ja no es podria actualitzar fent *fast-forward*.
+
+**Compte amb la veu:** l'actualitzador automàtic d'Atticus recompila, però no reinstal·la l'entorn de Python de la veu. Si mai canvia `catala/requirements-veu.txt`, executa `catala\instala.ps1`.
 
 **Per què la fusió sol anar sola:** el codi nou és en fitxers que l'Atticus original no té:
 
 | Fitxer | Què hi ha |
 |---|---|
 | `catala/` | instal·lador, actualitzador, `veu.py`, requisits i aquest document |
+| `.github/workflows/sync-upstream.yml` | la sincronització diària amb l'Atticus original |
 | `win/Atticus/Veu.cs` | tot el codi de veu en C# |
 | `win/Atticus/Directory.Build.targets` | copia `veu.py` al costat d'`Atticus.exe` sense tocar `Atticus.csproj` |
 
@@ -69,6 +83,20 @@ Als fitxers d'Atticus només hi ha uns quants ganxos, tots amb el comentari `att
 
 **Si hi ha conflictes:** `actualitza.ps1` no toca res i diu quins fitxers són. Llavors cal fer `git merge upstream/main` a mà, resoldre-hi els conflictes mantenint les dues bandes (les línies `atticus-catala` són les nostres), fer `git commit` i tornar a executar l'script. També ho pot fer Claude Code.
 
+## GitHub
+
+El fork és https://github.com/Profeprop/atticus-windows, i la branca de treball és `catala`.
+
+- **Branca per defecte:** ha de ser `catala`. GitHub només executa els workflows programats (`schedule`) de la branca per defecte, i el botó *Run workflow* també surt d'allà.
+- **Actions activades al fork:** els forks les tenen desactivades fins que s'accepta l'avís de la pestanya *Actions*.
+- **Issues activades al fork:** els forks les tenen desactivades (*Settings → General → Features → Issues*). Sense issues, el motiu d'un error només queda al resum de l'execució.
+- **`SYNC_TOKEN` (només si cal):** si l'Atticus original canvia algun fitxer de `.github/workflows`, el `GITHUB_TOKEN` no pot pujar la fusió. Cal crear un token:
+  1. *Settings → Developer settings → Personal access tokens → Fine-grained tokens*, només per a aquest repositori, amb **Contents: Read and write** i **Workflows: Read and write**.
+  2. Desa'l com a secret d'Actions del fork amb el nom `SYNC_TOKEN`.
+
+  El workflow el fa servir sol quan hi és.
+- **Inactivitat:** GitHub atura els workflows programats d'un repositori públic després de 60 dies sense activitat. Si passa, es tornen a activar des d'*Actions*.
+
 ## Configuració
 
 Totes les claus són a `%APPDATA%\Atticus\settings.json`. Després de canviar-les, cal tancar i tornar a obrir Atticus.
@@ -82,6 +110,7 @@ Totes les claus són a `%APPDATA%\Atticus\settings.json`. Després de canviar-le
 | `piperVoice` | `ca_ES-upc_ona-medium` | la veu de reserva |
 | `speechLanguage` | `ca` | l'idioma de Whisper i de les respostes |
 | `speechModel` | `small-q8_0` | el model de Whisper |
+| `autoUpdate` | `true` | actualitzar-se sol des del fork (`origin/catala`); l'instal·lador l'activa si el clon segueix el fork |
 
 ## La veu: què s'ha après i com està resolt
 
