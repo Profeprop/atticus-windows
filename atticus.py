@@ -579,7 +579,9 @@ def plain(text):
 # Learned shortcuts: an action the AI got right is saved as the exact commands it ran; the same words later replay
 # them after confirmation with no AI (free). Kept in a file, never sent to the AI, so they cost nothing as they grow.
 SKILLS = os.path.join(DIR, 'skills.json')
-DEICTIC = re.compile(r'\b(this|that|these|those|it|here|there|them|him|her)\b')   # "close this" depends on the moment: never learned
+DEICTIC = re.compile(r'\b(this|that|these|those|it|here|there|them|him|her'
+                     r'|això|aixo|allò|allo|aquest|aquesta|aquests|aquestes|aquell|aquella|aquells|aquelles|aquí|aqui|allà|alla)\b'
+                     r'|-(ho|lo|la|los|les)\b')   # "close this", "tanca això", "tanca-ho" depend on the moment: never learned (atticus-catala: the Catalan words)
 
 
 # shortcut: a deny list, not proof of safety; shortcuts only ever come from the user's own ask
@@ -588,7 +590,8 @@ UNSAFE = re.compile(r'(^|[;&|(`\s])(rm|rmdir|sudo|dd|diskutil|shutdown|reboot|ha
 
 NAMED = re.compile(r'(?:from now on,? )?when(?:ever)? i say (?:["“\']([^"”\']{2,40})["”\']|([^,:;"“]{2,40}?)\s*(?:[,:;]|\b(?:do|then|can you|please|you)\b))', re.I)   # "When I say work mode, …"
 MORE = re.compile(r'\b(and|then|after that|also)\b', re.I)   # a second step after an instant command's free text
-FAILED = re.compile(r"\b(can't|cannot|couldn't|could not|unable|not able|failed|not done|not completed|didn't work)\b", re.I)   # the reply admits it did not work
+FAILED = re.compile(r"\b(can't|cannot|couldn't|could not|unable|not able|failed|not done|not completed|didn't work"
+                    r"|no he pogut|no puc|no s['’]ha pogut|no ha funcionat|no funciona|ha fallat|no (?:ho )?he aconseguit)\b", re.I)   # the reply admits it did not work (atticus-catala: also in Catalan) (also in Catalan)
 
 
 def skills():
@@ -1272,13 +1275,34 @@ def shim_env():
             'MSYS_NO_PATHCONV': '1', 'MSYS2_ARG_CONV_EXCL': '*'}   # Git Bash must not turn "/api/x" into C:/Program Files/Git/api/x
 
 
+LANGUAGES = {'ca': 'Catalan', 'es': 'Spanish', 'fr': 'French', 'de': 'German', 'it': 'Italian', 'pt': 'Portuguese', 'nl': 'Dutch'}
+
+
+def language_rule():
+    """atticus-catala. speechLanguage set (e.g. "ca"): the reply, read aloud by a voice for that language, and the live
+    notes come in that language; English names come marked ⟨so⟩, for the voice to say them in English (win/Atticus/Veu.cs)."""
+    code = str(pref('speechLanguage', '') or '').strip().lower()
+    if not code or code in ('auto', 'en'):
+        return ''
+    name = LANGUAGES.get(code, code)
+    return (f'\nLanguage: the user speaks {name}. Write the final reply and every progress note in {name}, never in English, '
+            f'even though these instructions are in English: a {name} voice reads the reply aloud. Keep app, site and file names as they are.\n'
+            f'In the final reply only, wrap each English name or phrase (apps, sites, products, songs, English titles) in ⟨ ⟩ so the voice says it in English, '
+            f'e.g. "He obert ⟨Google Chrome⟩ i ⟨Visual Studio Code⟩." The user never sees these marks. Do not mark {name} words or names.\n')
+
+
+def unmark(text):
+    """The reply as shown: without the ⟨English⟩ marks that only the voice uses."""
+    return text.replace('⟨', '').replace('⟩', '')
+
+
 def start_claude(mcp=None, model=None):
     """`claude -p` started ahead, waiting for the request on stdin: its ~1 s startup happens while the user is still talking.
     mcp: {name: server config} for integrations served over MCP (only when the request is about them). model: this run only (Try Sonnet)."""
     claude = shutil.which('claude')
     if not claude:
         return None
-    system = SYSTEM.replace('NEVER_RISKY', ASK_FIRST if pref('safe', True) else NEVER) + (ASK_ME if pref('askMe', True) else '') + (POINTER if pref('pointer', False) else '') + (LEARN_ME if pref('learnMe', True) else '') + (TEACH if pref('tips', True) else '') + (WORKFLOW if pref('learn', True) else '') + (JOPLIN_TOOLS if winctl and winctl._joplin_settings().get('api.token') else '')
+    system = SYSTEM.replace('NEVER_RISKY', ASK_FIRST if pref('safe', True) else NEVER) + (ASK_ME if pref('askMe', True) else '') + (POINTER if pref('pointer', False) else '') + (LEARN_ME if pref('learnMe', True) else '') + (TEACH if pref('tips', True) else '') + (WORKFLOW if pref('learn', True) else '') + (JOPLIN_TOOLS if winctl and winctl._joplin_settings().get('api.token') else '') + language_rule()
     settings = {}
     ask = tempfile.mkdtemp(prefix='atticus-ask-')   # the Allow card (safe mode) and the choices card talk through it
     atexit.register(shutil.rmtree, ask, True)   # however this run ends
@@ -1707,7 +1731,7 @@ def main():
                     'secs': round(sum(x.get('secs', 0) for x in r) / len(r), 1) if r else 0}
         week = time.strftime('%Y-%m-%d', time.localtime(time.time() - 6 * 86400))
         rules = [l[2:].strip() for l in open(MEMORY, encoding='utf-8')] if os.path.exists(MEMORY) else []
-        learned = {k: v['reply'] for k, v in skills().items()}
+        learned = {k: unmark(v['reply']) for k, v in skills().items()}   # atticus-catala: unmark
         learned.update({k: 'Procedure: ' + v for k, v in workflows().items()})
         return print(json.dumps({'today': use(time.strftime('%Y-%m-%d')), 'week': use(week), 'all': use(''),
                                  'rules': [r for r in rules if r], 'plan': plan(),

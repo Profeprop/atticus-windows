@@ -135,7 +135,7 @@ sealed class Speech
 
     async Task<string> Transcribe(float[] a)
     {
-        var b = factory.CreateBuilder().WithLanguage(Prefs.Str("speechModel").EndsWith(".en") ? "en" : "auto")
+        var b = factory.CreateBuilder().WithLanguage(Language())   // atticus-catala
             .WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 2, 8)).WithNoContext().WithSingleSegment();
         if (Prompt.Length > 0) b = b.WithPrompt(Prompt);
         await using var p = b.Build();
@@ -144,11 +144,21 @@ sealed class Speech
         return Clean(text.ToString());
     }
 
+    // atticus-catala. English-only models (*.en) hear English; otherwise the speechLanguage setting ("ca", "es", …), or "auto" to detect it each time.
+    // Short commands are easy to mistake for a neighbouring language (Catalan for Spanish), so fixing the language helps.
+    static string Language()
+    {
+        if (Prefs.Str("speechModel").EndsWith(".en")) return "en";
+        var l = Prefs.Str("speechLanguage").Trim().ToLowerInvariant();
+        return l.Length > 0 ? l : "auto";
+    }
+
     // Whisper marks silence and noise ("[BLANK_AUDIO]", "(music)") and sometimes invents a polite "Thank you." in a quiet room.
     public static string Clean(string t)
     {
         t = System.Text.RegularExpressions.Regex.Replace(t, @"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*", " ");
         t = string.Join(" ", t.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
-        return t is "Thank you." or "Thanks for watching!" or "you" or "." ? "" : t;
+        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"amara\.org", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "";   // "Subtítols realitzats per la comunitat d'Amara.org": Whisper's Catalan/Spanish silence
+        return t is "Thank you." or "Thanks for watching!" or "you" or "." or "Gràcies." or "Moltes gràcies." ? "" : t;   // atticus-catala: amara.org, Gràcies
     }
 }
