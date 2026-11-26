@@ -104,7 +104,7 @@ addEventListener('DOMContentLoaded', () => {
     void SystemEvents_DisplayChanged() => Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => BeginInvoke(() => Frame(Bounds));
 
     // ---- small helpers ----
-    public void js(string call, object arg = null) => Web.Js(web, arg == null ? $"ui.{call}()" : $"ui.{call}(...{Web.Json(new[] { arg })})");
+    public void js(string call, object arg = null) => Web.Js(web, arg == null ? $"ui.{call}()" : $"ui.{call}(...{Web.Json(new[] { arg is string s ? Veu.Unmark(s) : arg })})");   // atticus-catala: les marques ⟨…⟩ són només per a la veu
     static void After(double secs, Action a) { var t = new System.Windows.Forms.Timer { Interval = Math.Max(1, (int)(secs * 1000)) }; t.Tick += (_, _) => { t.Dispose(); a(); }; t.Start(); }
     static System.Windows.Forms.Timer Later(double secs, Action a) { var t = new System.Windows.Forms.Timer { Interval = Math.Max(1, (int)(secs * 1000)) }; t.Tick += (_, _) => { t.Stop(); a(); }; t.Start(); return t; }
     static void Stop(ref System.Windows.Forms.Timer t) { t?.Stop(); t?.Dispose(); t = null; }
@@ -607,7 +607,7 @@ addEventListener('DOMContentLoaded', () => {
 
     void Deliver(string a)   // Settings: read answers aloud, copy them
     {
-        if (Prefs.Bool("autoCopy")) { try { Clipboard.SetText(a); } catch { } }
+        if (Prefs.Bool("autoCopy")) { try { Clipboard.SetText(Veu.Unmark(a)); } catch { } }
         if (Prefs.Bool("speak")) Voice.Say(a, () => Hide(2));
     }
 

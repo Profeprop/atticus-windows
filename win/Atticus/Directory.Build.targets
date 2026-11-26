@@ -1,0 +1,8 @@
+<Project>
+  <!-- atticus-catala: la veu catalana (catala/veu.py) al costat d'Atticus.exe. MSBuild carrega aquest fitxer tot sol,
+       i així Atticus.csproj queda com l'original. -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\catala\veu.py" Link="veu.py"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

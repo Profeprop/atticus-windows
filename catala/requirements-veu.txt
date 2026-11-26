@@ -1,0 +1,5 @@
+# atticus-catala: l'entorn de Python de la veu catalana (%LOCALAPPDATA%\Atticus\veu\venv), per a catala/veu.py.
+# Versions fixades: són les que s'han provat. instala.ps1 l'instal·la i, després, canvia onnxruntime per
+# onnxruntime-directml (els dos ocupen la mateixa carpeta «onnxruntime»; phoonnx demana el primer).
+phoonnx[espeak,matcha]==1.138.10a10
+onnx==1.23.2

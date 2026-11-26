@@ -25,9 +25,12 @@ static class Program
             Check(Overlay.TranscriptKey("search a b") != Overlay.TranscriptKey("search ab"));
             Check(Speech.Clean(" [BLANK_AUDIO] Open notepad. ") == "Open notepad." && Speech.Clean("Thank you.") == "");
             Check(Hooks.Label(0x20, 3) == "Ctrl+Alt+Space" && Hooks.Label(0x71, 0) == "F2");
+            Check(Veu.SelfTest() && Speech.Clean("Subtítols realitzats per la comunitat d'Amara.org") == "");   // atticus-catala
             Console.WriteLine("native selftest ok"); return;
         }
         if (args.Length >= 2 && args[0] == "--text") Environment.Exit(WindowText.Run(args[1], args.Length > 2 ? args[2] : ""));
+        if (args.Length is 2 or 3 && args[0] == "--transcriu") { Veu.Transcriu(args[1], args.Length > 2 ? args[2] : null); return; }   // atticus-catala
+        if (args.Length == 2 && args[0] == "--diu") { Veu.Diu(args[1]); return; }   // atticus-catala
         if (args.Length == 2 && args[0] == "--transcribe")   // diagnostics: a 16 kHz mono WAV through the same speech path
         {
             Speech.Load().Wait();
@@ -67,6 +70,7 @@ static class Program
         await Box.Init();
         Hooks.Install();
         _ = Speech.Load();
+        Veu.Warm();   // atticus-catala: la veu catalana es carrega ja
         Listen();
         Updater.Schedule();
         if (!Prefs.Bool("onboarded") || !File.Exists(Paths.Model)) Onboarding.Open();
@@ -124,6 +128,7 @@ static class Voice
     public static void Say(string text, Action done)
     {
         Shush();
+        if (Veu.Say(text, done)) return; text = Veu.Unmark(text);   // atticus-catala: la veu catalana (Veu.cs), si n'hi ha
         synth ??= new System.Speech.Synthesis.SpeechSynthesizer();
         synth.SetOutputToDefaultAudioDevice();
         Speaking = true;
@@ -138,6 +143,7 @@ static class Voice
     }
     public static bool Shush()
     {
+        Veu.Stop();   // atticus-catala
         if (!Speaking) return false;
         Speaking = false;
         try { synth?.SpeakAsyncCancelAll(); } catch { }
