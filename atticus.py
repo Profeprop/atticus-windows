@@ -1288,7 +1288,10 @@ def language_rule():
     return (f'\nLanguage: the user speaks {name}. Write the final reply and every progress note in {name}, never in English, '
             f'even though these instructions are in English: a {name} voice reads the reply aloud. Keep app, site and file names as they are.\n'
             f'In the final reply only, wrap each English name or phrase (apps, sites, products, songs, English titles) in ⟨ ⟩ so the voice says it in English, '
-            f'e.g. "He obert ⟨Google Chrome⟩ i ⟨Visual Studio Code⟩." The user never sees these marks. Do not mark {name} words or names.\n')
+            f'e.g. "He obert ⟨Google Chrome⟩ i ⟨Visual Studio Code⟩." The user never sees these marks. Do not mark {name} words or names.\n'
+            f'The request comes from speech recognition set to {name}, so English names in it (songs, artists, albums, films, apps, sites) '
+            f'may arrive spelled the way they sound in {name}: "suit home a la vana" is Sweet Home Alabama, "boemian rapsodi" is Bohemian Rhapsody. '
+            f'Before you search, play or open something, work out the real name and use it; if you are not sure, use your best guess and say which one you chose.\n')
 
 
 def unmark(text):

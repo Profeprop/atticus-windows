@@ -70,7 +70,7 @@ addEventListener('DOMContentLoaded', () => {
     Point grabOrigin; Rectangle grabFrame;
     bool listening => speech.Running;
     public bool Listening => listening;
-    double Dpi => DeviceDpi / 96.0;
+    double pageScale; double Dpi => pageScale > 0 ? pageScale : DeviceDpi / 96.0;   // atticus-catala: l'escala de la pàgina (Escala.cs)
 
     public Overlay(Speech s)
     {
@@ -89,7 +89,7 @@ addEventListener('DOMContentLoaded', () => {
         Native.Backdrop(Handle);
         if (Environment.GetEnvironmentVariable("ATTICUS_CAPTURABLE") != "1")   // debugging: let screenshots see the box
             Native.SetWindowDisplayAffinity(Handle, 0x11);   // never in screen shares, recordings, or Atticus's own screenshots
-        web = await Web.Load(this, "ui.html", OnMessage, true, PointerScript);
+        web = await Web.Load(this, "ui.html", OnMessage, true, PointerScript + Escala.Script);   // atticus-catala: + Escala
         Hooks.EscWanted = () => Visible && Opacity > 0;
         Hooks.Escape = Escape;
         Hooks.Shortcut = Shortcut;
@@ -142,6 +142,7 @@ addEventListener('DOMContentLoaded', () => {
     void OnMessage(string name, JsonElement b)
     {
         if (name == "w") { Pointer(b); return; }
+        if (name == "s") { if (b.ValueKind == JsonValueKind.Number && b.GetDouble() > 0) { pageScale = b.GetDouble(); Frame(Bounds); js("size", Prefs.Num("boxH")); } return; }   // atticus-catala
         if (name == "h")   // the page reports its height; the box grows down from the top
         {
             if (b.ValueKind != JsonValueKind.Number) return;

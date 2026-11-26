@@ -7,6 +7,8 @@ Aquest fork d'[Atticus per a Windows](https://github.com/FindlayHi/atticus-windo
 - **Veu catalana local**: per defecte **Mar** (StyleTTS2 del BSC, servida per [phoonnx](https://pypi.org/project/phoonnx/)), amb la GPU si n'hi ha. Els noms anglesos («Google Chrome», «Spotify») els diu en anglès amb la mateixa veu.
 - **Veus de reserva**: Piper («Ona») i, si tampoc funciona, la de Windows.
 - **Dreceres apreses en català**: les ordres que depenen del moment («tanca això») no es desen com a drecera, i les respostes que diuen «no he pogut…» es reconeixen com a fracassos.
+- **Noms anglesos dictats**: com que Whisper escolta en català, els noms anglesos poden arribar escrits tal com sonen («suit home a la vana»); Claude els reconstrueix (Sweet Home Alabama) abans de buscar o posar música.
+- **Finestra de resposta amb qualsevol mida de text**: Atticus feia la finestra amb l'escala de la pantalla (p. ex. 110 %), però el text es dibuixa també amb la mida de text de Windows (Accessibilitat → Mida del text, p. ex. 125 %): la finestra quedava petita i el text es tallava. Ara fa servir l'escala real de la pàgina (`Escala.cs`).
 
 ## Instal·lar
 
@@ -69,6 +71,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.atticus\catala\actua
 | `catala/` | instal·lador, actualitzador, `veu.py`, requisits i aquest document |
 | `.github/workflows/sync-upstream.yml` | la sincronització diària amb l'Atticus original |
 | `win/Atticus/Veu.cs` | tot el codi de veu en C# |
+| `win/Atticus/Escala.cs` | l'escala real de la finestra de resposta (vegeu la llista de dalt) |
 | `win/Atticus/Directory.Build.targets` | copia `veu.py` al costat d'`Atticus.exe` sense tocar `Atticus.csproj` |
 
 Als fitxers d'Atticus només hi ha uns quants ganxos, tots amb el comentari `atticus-catala`:
@@ -76,7 +79,7 @@ Als fitxers d'Atticus només hi ha uns quants ganxos, tots amb el comentari `att
 | Fitxer | Ganxos |
 |---|---|
 | `Program.cs` | 6 línies: `Voice.Say`/`Shush`, `Veu.Warm`, `--transcriu`, `--diu`, autotest |
-| `Overlay.cs` | 2 línies: `Veu.Unmark` |
+| `Overlay.cs` | 5 línies: `Veu.Unmark` i l'escala de la pàgina (`Escala`) |
 | `Prefs.cs` | 1 línia: paràmetres nous |
 | `Speech.cs` | l'idioma de Whisper i el filtre d'al·lucinacions |
 | `atticus.py` | `language_rule`, `unmark`, i els fracassos i deíctics en català |
